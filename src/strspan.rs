@@ -1,11 +1,25 @@
 use core::fmt;
 use core::ops::{Deref, Range};
 
+/// Absolute document or large relative span offset.
+#[cfg(not(feature = "full-width-offsets"))]
+pub type DocumentOffset = u32;
+/// Absolute document or large relative span offset.
+#[cfg(feature = "full-width-offsets")]
+pub type DocumentOffset = u64;
+
+/// Relative span offset within a short token.
+#[cfg(not(feature = "full-width-offsets"))]
+pub type TokenOffset = u16;
+/// Relative span offset within a short token.
+#[cfg(feature = "full-width-offsets")]
+pub type TokenOffset = u64;
+
 /// A string slice, holding offsets only.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct DetachedStrSpan {
-    start: u32,
-    end: u32,
+    start: DocumentOffset,
+    end: DocumentOffset,
 }
 
 impl DetachedStrSpan {
@@ -15,12 +29,12 @@ impl DetachedStrSpan {
     }
 
     /// Start offset
-    pub fn start(&self) -> u32 {
+    pub fn start(&self) -> DocumentOffset {
         self.start
     }
 
     /// End offset
-    pub fn end(&self) -> u32 {
+    pub fn end(&self) -> DocumentOffset {
         self.end
     }
 }
@@ -29,9 +43,9 @@ impl DetachedStrSpan {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SmallDetachedStrSpan {
     /// starting offset of the span
-    pub start: u16,
+    pub start: TokenOffset,
     /// ending offset of the span
-    pub end: u16,
+    pub end: TokenOffset,
 }
 
 impl SmallDetachedStrSpan {
@@ -51,12 +65,12 @@ impl SmallDetachedStrSpan {
     }
 
     /// Start offset
-    pub fn start(&self) -> u16 {
+    pub fn start(&self) -> TokenOffset {
         self.start
     }
 
     /// End offset
-    pub fn end(&self) -> u16 {
+    pub fn end(&self) -> TokenOffset {
         self.end
     }
 }
@@ -121,7 +135,7 @@ impl<'a> StrSpan<'a> {
 
     /// Make a detached span for span
     ///
-    /// The caller must guarantee that the span ends within `u32::MAX` bytes
+    /// The caller must guarantee that the span ends within `DocumentOffset::MAX` bytes
     /// of `offset`. The tokenizer ensures this by validating the total token
     /// length (see `token_end32`) before detaching any of its sub-spans.
     pub fn detach(&self, offset: usize) -> DetachedStrSpan {
@@ -134,16 +148,16 @@ impl<'a> StrSpan<'a> {
             return DetachedStrSpan { start: 0, end: 0 };
         }
         debug_assert!(self.end() >= self.start);
-        debug_assert!(self.end() - offset <= u32::MAX as usize);
+        debug_assert!(self.end() - offset <= DocumentOffset::MAX as usize);
         DetachedStrSpan {
-            start: (self.start - offset) as u32,
-            end: (self.end() - offset) as u32,
+            start: (self.start - offset) as DocumentOffset,
+            end: (self.end() - offset) as DocumentOffset,
         }
     }
 
     /// Make a detached span for span
     ///
-    /// The caller must guarantee that the span ends within `u16::MAX` bytes
+    /// The caller must guarantee that the span ends within `TokenOffset::MAX` bytes
     /// of `offset`. The tokenizer ensures this by validating the total token
     /// length (see `token_end16`) before detaching any of its sub-spans.
     pub fn detach_small(&self, offset: usize) -> SmallDetachedStrSpan {
@@ -154,10 +168,10 @@ impl<'a> StrSpan<'a> {
             return SmallDetachedStrSpan { start: 0, end: 0 };
         }
         debug_assert!(self.end() >= self.start);
-        debug_assert!(self.end() - offset <= u16::MAX as usize);
+        debug_assert!(self.end() - offset <= TokenOffset::MAX as usize);
         SmallDetachedStrSpan {
-            start: (self.start - offset) as u16,
-            end: (self.end() - offset) as u16,
+            start: (self.start - offset) as TokenOffset,
+            end: (self.end() - offset) as TokenOffset,
         }
     }
 

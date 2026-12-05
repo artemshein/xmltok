@@ -5,11 +5,44 @@ fn tokens(text: &str) -> Vec<Result<xml::Token, xml::Error>> {
     xml::Tokenizer::from(text).collect()
 }
 
+fn assert_offset_limit(text: &str) {
+    let output = tokens(text);
+    let has_error = output.iter().any(Result::is_err);
+    assert_eq!(has_error, !cfg!(feature = "full-width-offsets"));
+    if !has_error {
+        assert_eq!(
+            output.last().unwrap().as_ref().unwrap().range().end,
+            text.len()
+        );
+    }
+}
+
 #[test]
-fn attribute_over_64k_is_an_error() {
+fn attribute_over_64k_follows_offset_width() {
     let xml = format!("<r a=\"{}\"/>", "x".repeat(70_000));
-    let last = tokens(&xml).pop().unwrap();
-    assert!(last.is_err(), "expected an error, got {:?}", last);
+    assert_offset_limit(&xml);
+}
+
+#[cfg(feature = "full-width-offsets")]
+#[test]
+fn attribute_value_over_64k_roundtrips() {
+    let value = "x".repeat(131_072);
+    let xml = format!("<r a=\"{}\"/>", value);
+    let mut tokens = xml::Tokenizer::from(xml.as_str());
+
+    assert!(matches!(
+        tokens.next(),
+        Some(Ok(xml::Token::ElementStart { .. }))
+    ));
+    let xml::Token::Attribute {
+        start, value: span, ..
+    } = tokens.next().unwrap().unwrap()
+    else {
+        panic!("expected attribute");
+    };
+    assert_eq!(span.as_str(&xml, start as usize), value);
+    assert_eq!(tokens.next().unwrap().unwrap().range().end, xml.len());
+    assert!(tokens.next().is_none());
 }
 
 #[test]
@@ -27,31 +60,27 @@ fn attribute_under_64k_roundtrips() {
 }
 
 #[test]
-fn element_name_over_64k_is_an_error() {
+fn element_name_over_64k_follows_offset_width() {
     let xml = format!("<{0}></{0}>", "x".repeat(70_000));
-    let first = tokens(&xml).into_iter().next().unwrap();
-    assert!(first.is_err(), "expected an error, got {:?}", first);
+    assert_offset_limit(&xml);
 }
 
 #[test]
-fn close_element_name_over_64k_is_an_error() {
+fn close_element_name_over_64k_follows_offset_width() {
     let xml = format!("<r></{}>", "x".repeat(70_000));
-    let last = tokens(&xml).pop().unwrap();
-    assert!(last.is_err(), "expected an error, got {:?}", last);
+    assert_offset_limit(&xml);
 }
 
 #[test]
-fn pi_content_over_64k_is_an_error() {
+fn pi_content_over_64k_follows_offset_width() {
     let xml = format!("<?pi {}?><r/>", "x".repeat(70_000));
-    let first = tokens(&xml).into_iter().next().unwrap();
-    assert!(first.is_err(), "expected an error, got {:?}", first);
+    assert_offset_limit(&xml);
 }
 
 #[test]
-fn entity_value_over_64k_is_an_error() {
+fn entity_value_over_64k_follows_offset_width() {
     let xml = format!("<!DOCTYPE d [<!ENTITY e \"{}\">]><r/>", "x".repeat(70_000));
-    let has_err = tokens(&xml).into_iter().any(|t| t.is_err());
-    assert!(has_err);
+    assert_offset_limit(&xml);
 }
 
 #[test]

@@ -134,6 +134,15 @@ If you are looking for a higher level solution, check out
 
 <br>
 
+## Full-width offsets
+
+Enable `full-width-offsets` when valid XML can contain tokens larger than
+64 KiB. Absolute and relative offsets use `u64` with this feature, so a
+token can address the full length of the input supported by the platform.
+The larger offsets increase token size. The default keeps the compact
+representation. Because Cargo features unify, enabling the feature
+changes the offset field types for all users of the resolved crate.
+
 ## Limitations
 
 - Currently, only ENTITY objects are parsed from the DOCTYPE. All others are
