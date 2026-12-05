@@ -14,6 +14,7 @@ keywords = ["parser", "tokenizer", "xml"]
 categories = ["parser-implementations"]
 
 [features]
+full-width-offsets = []
 default = ["std"]
 std = []
 

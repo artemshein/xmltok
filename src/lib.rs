@@ -40,11 +40,11 @@ If you are looking for a higher level solution, check out
 - Duplicated attributes is not an error. So XML like `<item a="v1" a="v2"/>`
   will be parsed without errors. You should check for this manually.
 - UTF-8 only.
-- Markup tokens (declaration, processing instruction, DOCTYPE, ENTITY,
-  element start/end, attribute) are limited to 65535 bytes each;
-  text, CDATA and comment tokens to 4 GiB each. Documents are limited
-  to 4 GiB. Anything longer produces a parsing error. This is the cost
-  of the compact `Token` representation.
+- With the default compact offsets, markup tokens (declaration, processing
+  instruction, DOCTYPE, ENTITY, element start/end, attribute) are limited to
+  65535 bytes each. Text, CDATA and comment tokens and the whole document have
+  a 4 GiB limit. Larger inputs produce a parsing error. Enable
+  `full-width-offsets` to use `u64` offsets instead.
 
 ## Safety
 
@@ -96,11 +96,11 @@ pub enum Token {
     /// ------------------------------------------------------- - span
     /// ```
     Declaration {
-        start: u32,
+        start: DocumentOffset,
         version: SmallDetachedStrSpan,
         encoding: SmallDetachedStrSpan,
         standalone: Option<bool>,
-        end: u16,
+        end: TokenOffset,
     },
 
     /// Processing instruction token.
@@ -112,8 +112,8 @@ pub enum Token {
     /// ------------------ - span
     /// ```
     ProcessingInstruction {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         target: SmallDetachedStrSpan,
         content: SmallDetachedStrSpan,
     },
@@ -128,7 +128,10 @@ pub enum Token {
     ///
     /// The token end is derivable: `text` end plus the `-->` terminator.
     /// See [`Token::range`].
-    Comment { start: u32, text: DetachedStrSpan },
+    Comment {
+        start: DocumentOffset,
+        text: DetachedStrSpan,
+    },
 
     /// DOCTYPE start token.
     ///
@@ -138,8 +141,8 @@ pub enum Token {
     /// --------------------------------------- - span
     /// ```
     DtdStartNoExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
     },
 
@@ -152,8 +155,8 @@ pub enum Token {
     /// --------------------------------------- - span
     /// ```
     DtdStartSystemExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         external_id: SmallDetachedStrSpan,
     },
@@ -167,8 +170,8 @@ pub enum Token {
     /// --------------------------------------- - span
     /// ```
     DtdStartPublicExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         public1: SmallDetachedStrSpan,
         public2: SmallDetachedStrSpan,
@@ -183,8 +186,8 @@ pub enum Token {
     /// -------------------------------------- - span
     /// ```
     EmptyDtdNoExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
     },
 
@@ -197,8 +200,8 @@ pub enum Token {
     /// -------------------------------------- - span
     /// ```
     EmptyDtdSystemExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         external_id: SmallDetachedStrSpan,
     },
@@ -212,8 +215,8 @@ pub enum Token {
     /// -------------------------------------- - span
     /// ```
     EmptyDtdPublicExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         public1: SmallDetachedStrSpan,
         public2: SmallDetachedStrSpan,
@@ -230,8 +233,8 @@ pub enum Token {
     /// ------------------------------------- - span
     /// ```
     EntityDeclarationEntityValue {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         entity_value: SmallDetachedStrSpan,
     },
@@ -247,8 +250,8 @@ pub enum Token {
     /// ------------------------------------- - span
     /// ```
     EntityDeclarationSystemExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         external_id: SmallDetachedStrSpan,
     },
@@ -264,8 +267,8 @@ pub enum Token {
     /// ------------------------------------- - span
     /// ```
     EntityDeclarationPublicExternalId {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         name: SmallDetachedStrSpan,
         public1: SmallDetachedStrSpan,
         public2: SmallDetachedStrSpan,
@@ -279,7 +282,10 @@ pub enum Token {
     /// ]>
     /// -- - span
     /// ```
-    DtdEnd { start: u32, end: u16 },
+    DtdEnd {
+        start: DocumentOffset,
+        end: TokenOffset,
+    },
 
     /// Element start token.
     ///
@@ -293,7 +299,7 @@ pub enum Token {
     /// The token end is derivable: it equals the `local` span end.
     /// See [`Token::range`].
     ElementStart {
-        start: u32,
+        start: DocumentOffset,
         prefix: SmallDetachedStrSpan,
         local: SmallDetachedStrSpan,
     },
@@ -311,7 +317,7 @@ pub enum Token {
     /// The token end is derivable: `value` end plus the closing quote.
     /// See [`Token::range`].
     Attribute {
-        start: u32,
+        start: DocumentOffset,
         prefix: SmallDetachedStrSpan,
         local: SmallDetachedStrSpan,
         value: SmallDetachedStrSpan,
@@ -337,8 +343,8 @@ pub enum Token {
     ///         --              - span
     /// ```
     ElementEnd {
-        start: u32,
-        end: u16,
+        start: DocumentOffset,
+        end: TokenOffset,
         el_end: ElementEnd,
     },
 
@@ -355,7 +361,10 @@ pub enum Token {
     ///
     /// The token span is equal to the `text`, so the token end is
     /// derivable. See [`Token::range`].
-    Text { start: u32, text: DetachedStrSpan },
+    Text {
+        start: DocumentOffset,
+        text: DetachedStrSpan,
+    },
 
     /// CDATA token.
     ///
@@ -367,7 +376,10 @@ pub enum Token {
     ///
     /// The token end is derivable: `text` end plus the `]]>` terminator.
     /// See [`Token::range`].
-    Cdata { start: u32, text: DetachedStrSpan },
+    Cdata {
+        start: DocumentOffset,
+        text: DetachedStrSpan,
+    },
 }
 
 impl Token {
@@ -433,24 +445,24 @@ pub enum EntityDefinition {
 type Result<T> = core::result::Result<T, Error>;
 type StreamResult<T> = core::result::Result<T, StreamError>;
 
-// Checked start offset and length for tokens with `end: u16`.
+// Checked start offset and length for tokens with a short relative span.
 //
-// `start` is stored as `u32`, which limits documents to 4 GiB; if `s.pos()`
-// fits in `u32`, so does `start`. Since every detached sub-span of a token
+// If `s.pos()` fits the absolute offset representation, so does `start`.
+// Since every detached sub-span of a token
 // lies within `start..s.pos()`, a successful length check here also
 // guarantees that all `detach_small()` casts for this token are lossless.
 #[inline]
-fn small_token_parts(s: &Stream, start: usize) -> StreamResult<(u32, u16)> {
+fn small_token_parts(s: &Stream, start: usize) -> StreamResult<(DocumentOffset, TokenOffset)> {
     let len = s.pos() - start;
-    if s.pos() > u32::MAX as usize || len > u16::MAX as usize {
+    if s.pos() > DocumentOffset::MAX as usize || len > TokenOffset::MAX as usize {
         return Err(small_token_error(len));
     }
-    Ok((start as u32, len as u16))
+    Ok((start as DocumentOffset, len as TokenOffset))
 }
 
 #[cold]
 fn small_token_error(len: usize) -> StreamError {
-    if len > u16::MAX as usize {
+    if len > TokenOffset::MAX as usize {
         StreamError::TokenTooLong
     } else {
         StreamError::DocumentTooLarge
@@ -460,26 +472,26 @@ fn small_token_error(len: usize) -> StreamError {
 // Like `small_token_parts`, for variants that derive their end from a
 // sub-span instead of storing it.
 #[inline]
-fn small_token_start(s: &Stream, start: usize) -> StreamResult<u32> {
+fn small_token_start(s: &Stream, start: usize) -> StreamResult<DocumentOffset> {
     small_token_parts(s, start).map(|(start, _)| start)
 }
 
-// Checked start offset for tokens with u32-based sub-spans (text, CDATA,
-// comments). If `s.pos()` fits in `u32`, both `start` and every sub-span
+// Checked start offset for tokens with large sub-spans (text, CDATA,
+// comments). If `s.pos()` fits, both `start` and every sub-span
 // offset relative to it fit as well.
 #[inline]
-fn large_token_start(s: &Stream, start: usize) -> StreamResult<u32> {
-    if s.pos() > u32::MAX as usize {
+fn large_token_start(s: &Stream, start: usize) -> StreamResult<DocumentOffset> {
+    if s.pos() > DocumentOffset::MAX as usize {
         return Err(StreamError::DocumentTooLarge);
     }
-    Ok(start as u32)
+    Ok(start as DocumentOffset)
 }
 
 // Checked `detach_small` for sub-spans that are detached before the total
 // token length is known (DOCTYPE external IDs, entity definitions).
 #[inline]
 fn detach_small_checked(span: StrSpan<'_>, start: usize) -> StreamResult<SmallDetachedStrSpan> {
-    if span.end() - start > u16::MAX as usize {
+    if span.end() - start > TokenOffset::MAX as usize {
         return Err(StreamError::TokenTooLong);
     }
     Ok(span.detach_small(start))
